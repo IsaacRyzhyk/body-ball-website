@@ -394,6 +394,12 @@
     const overlayCtx = overlayCanvas.getContext("2d");
     const diagramCanvas = document.createElement("canvas");
     const diagramCtx = diagramCanvas.getContext("2d");
+    // Reused every frame instead of being recreated, to avoid GC-pressure
+    // stalls from allocating a new <canvas> ~60 times per second.
+    const regionCanvas = document.createElement("canvas");
+    const regionCtx = regionCanvas.getContext("2d");
+    const maskTempCanvas = document.createElement("canvas");
+    const maskTempCtx = maskTempCanvas.getContext("2d");
 
     let poseLandmarker = null;
     let handLandmarker = null;
@@ -404,6 +410,8 @@
     let lastVideoTime = -1;
     let lastObjectRun = 0;
     let latestBall = null;
+    let lastHandRun = 0;
+    let latestHandResult = null;
 
     let mediaRecorder = null;
     let recordingChunks = [];
@@ -602,7 +610,7 @@
       outputCanvas.width = width * 2 + gap;
       outputCanvas.height = height;
 
-      for (const canvas of [maskCanvas, overlayCanvas, diagramCanvas]) {
+      for (const canvas of [maskCanvas, overlayCanvas, diagramCanvas, regionCanvas]) {
         canvas.width = width;
         canvas.height = height;
       }
@@ -637,7 +645,11 @@
         try {
           const now = performance.now();
           const poseResult = poseLandmarker.detectForVideo(video, now);
-          const handResult = handLandmarker.detectForVideo(video, now);
+
+          if (now - lastHandRun > 60) {
+            latestHandResult = handLandmarker.detectForVideo(video, now);
+            lastHandRun = now;
+          }
 
           if (now - lastObjectRun > 150) {
             const objectResult = objectDetector.detectForVideo(video, now);
@@ -645,7 +657,7 @@
             lastObjectRun = now;
           }
 
-          drawFrame(poseResult, handResult, latestBall);
+          drawFrame(poseResult, latestHandResult, latestBall);
           poseResult.segmentationMasks?.forEach((mask) => mask.close());
         } catch (error) {
           showError(error);
@@ -775,13 +787,14 @@
         image.data[pixel + 3] = alpha;
       }
 
-      const temporary = document.createElement("canvas");
-      temporary.width = maskWidth;
-      temporary.height = maskHeight;
-      temporary.getContext("2d").putImageData(image, 0, 0);
+      if (maskTempCanvas.width !== maskWidth || maskTempCanvas.height !== maskHeight) {
+        maskTempCanvas.width = maskWidth;
+        maskTempCanvas.height = maskHeight;
+      }
+      maskTempCtx.putImageData(image, 0, 0);
 
       maskCtx.clearRect(0, 0, width, height);
-      maskCtx.drawImage(temporary, 0, 0, width, height);
+      maskCtx.drawImage(maskTempCanvas, 0, 0, width, height);
     }
 
     function drawCameraMask(width, height) {
@@ -828,10 +841,7 @@
           ? pointDistance(p.leftShoulder, p.rightShoulder)
           : width * 0.13;
 
-      const regionCanvas = document.createElement("canvas");
-      regionCanvas.width = width;
-      regionCanvas.height = height;
-      const regionCtx = regionCanvas.getContext("2d");
+      regionCtx.clearRect(0, 0, width, height);
 
       if (p.nose) {
         regionCtx.fillStyle = COLORS.head;
