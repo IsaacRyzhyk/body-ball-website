@@ -519,11 +519,18 @@
           minTrackingConfidence: 0.5
         });
 
-      const createDetector = async (delegate) =>
+      // The quantized EfficientDet-Lite0 model's custom NMS op
+      // (TFLite_Detection_PostProcess) is not fully supported by the GPU
+      // delegate and crashes with a WASM "divide by zero" runtime error a
+      // few seconds into detection on affected GPUs/browsers. The CPU
+      // delegate handles this op correctly and is fast enough for a
+      // single-class detector throttled to ~6-7 runs/sec, so it is always
+      // used here regardless of what pose/hand use.
+      const createDetector = async () =>
         ObjectDetector.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: OBJECT_MODEL,
-            delegate
+            delegate: "CPU"
           },
           runningMode: "VIDEO",
           scoreThreshold: 0.28,
@@ -535,7 +542,7 @@
         [poseLandmarker, handLandmarker, objectDetector] = await Promise.all([
           createPose("GPU"),
           createHands("GPU"),
-          createDetector("GPU")
+          createDetector()
         ]);
       } catch (gpuError) {
         console.warn("GPU initialization failed; using CPU.", gpuError);
@@ -544,7 +551,7 @@
         objectDetector?.close();
         poseLandmarker = await createPose("CPU");
         handLandmarker = await createHands("CPU");
-        objectDetector = await createDetector("CPU");
+        objectDetector = await createDetector();
       }
     }
 
@@ -652,8 +659,15 @@
           }
 
           if (now - lastObjectRun > 150) {
-            const objectResult = objectDetector.detectForVideo(video, now);
-            latestBall = selectBall(objectResult);
+            try {
+              const objectResult = objectDetector.detectForVideo(video, now);
+              latestBall = selectBall(objectResult);
+            } catch (objectError) {
+              // Ball detection is a non-essential overlay; a failure here
+              // should not take down body/hand tracking or the camera.
+              console.warn("Object detector failed on this frame; skipping ball overlay.", objectError);
+              latestBall = null;
+            }
             lastObjectRun = now;
           }
 
