@@ -1,0 +1,1208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Body + Hands + Ball Segmentation</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #07111f;
+      --card: #0e1c2d;
+      --card-2: #12243a;
+      --text: #f6f8fb;
+      --muted: #aebdd0;
+      --accent: #62e6a7;
+      --accent-2: #6db8ff;
+      --danger: #ff6f7d;
+      --border: rgba(255,255,255,.12);
+      --shadow: 0 20px 60px rgba(0,0,0,.35);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at 10% 0%, rgba(73, 133, 255, .20), transparent 35%),
+        radial-gradient(circle at 95% 10%, rgba(69, 231, 166, .14), transparent 30%),
+        var(--bg);
+      color: var(--text);
+    }
+
+    main {
+      width: min(1220px, calc(100% - 28px));
+      margin: 0 auto;
+      padding: 38px 0 56px;
+    }
+
+    .hero {
+      display: flex;
+      justify-content: space-between;
+      align-items: end;
+      gap: 24px;
+      margin-bottom: 22px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(2rem, 5vw, 4.2rem);
+      letter-spacing: -.055em;
+      line-height: .98;
+    }
+
+    .subtitle {
+      max-width: 720px;
+      margin: 0;
+      color: var(--muted);
+      font-size: 1rem;
+      line-height: 1.55;
+    }
+
+    .privacy {
+      flex: 0 0 auto;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      color: var(--muted);
+      background: rgba(255,255,255,.04);
+      font-size: .84rem;
+    }
+
+    .panel {
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      background: linear-gradient(145deg, rgba(20,39,62,.96), rgba(9,22,37,.96));
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      padding: 15px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    button, .download-link {
+      appearance: none;
+      border: 0;
+      border-radius: 12px;
+      padding: 11px 16px;
+      font: inherit;
+      font-weight: 750;
+      cursor: pointer;
+      transition: transform .15s ease, opacity .15s ease, background .15s ease;
+    }
+
+    button:hover:not(:disabled), .download-link:hover {
+      transform: translateY(-1px);
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: .42;
+    }
+
+    .primary {
+      color: #062316;
+      background: var(--accent);
+    }
+
+    .secondary {
+      color: var(--text);
+      background: rgba(255,255,255,.10);
+      border: 1px solid var(--border);
+    }
+
+    .record {
+      color: white;
+      background: #d93f55;
+    }
+
+    .download-link {
+      display: none;
+      text-decoration: none;
+      color: #07111f;
+      background: var(--accent-2);
+    }
+
+    .status {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: var(--muted);
+      font-size: .9rem;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #75849a;
+      box-shadow: 0 0 0 4px rgba(117,132,154,.14);
+    }
+
+    .dot.ready {
+      background: var(--accent);
+      box-shadow: 0 0 0 4px rgba(98,230,167,.15);
+    }
+
+    .dot.busy {
+      background: #ffd166;
+      box-shadow: 0 0 0 4px rgba(255,209,102,.14);
+    }
+
+    .dot.error {
+      background: var(--danger);
+      box-shadow: 0 0 0 4px rgba(255,111,125,.14);
+    }
+
+    .stage {
+      position: relative;
+      min-height: 330px;
+      background: #02070d;
+      display: grid;
+      place-items: center;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 72vh;
+      object-fit: contain;
+      background: #02070d;
+    }
+
+    video {
+      position: fixed;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .empty-state {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      padding: 24px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    .empty-state strong {
+      display: block;
+      color: var(--text);
+      font-size: 1.2rem;
+      margin-bottom: 5px;
+    }
+
+    .legend {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+      gap: 8px;
+      padding: 14px 15px 16px;
+      border-top: 1px solid var(--border);
+      background: rgba(255,255,255,.025);
+    }
+
+    .legend-item {
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--muted);
+      font-size: .76rem;
+    }
+
+    .swatch {
+      flex: 0 0 auto;
+      width: 11px;
+      height: 11px;
+      border-radius: 4px;
+    }
+
+    .instructions {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .instruction {
+      padding: 17px;
+      border: 1px solid var(--border);
+      border-radius: 17px;
+      background: rgba(255,255,255,.035);
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .instruction b {
+      display: block;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+
+    .error-box {
+      display: none;
+      margin-top: 14px;
+      padding: 14px 16px;
+      border: 1px solid rgba(255,111,125,.4);
+      border-radius: 14px;
+      background: rgba(255,111,125,.09);
+      color: #ffd6da;
+      white-space: pre-wrap;
+      line-height: 1.45;
+    }
+
+    @media (max-width: 760px) {
+      main { width: min(100% - 16px, 1220px); padding-top: 22px; }
+      .hero { display: block; }
+      .privacy { display: inline-block; margin-top: 14px; }
+      .status { width: 100%; margin-left: 0; }
+      .legend { grid-template-columns: repeat(2, 1fr); }
+      .instructions { grid-template-columns: 1fr; }
+      .panel { border-radius: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="hero">
+      <div>
+        <h1>Body + Hands<br>+ Ball</h1>
+        <p class="subtitle">
+          A browser-based camera tool that separates the person into body regions
+          (including every finger joint), detects a sports ball, highlights it, and
+          estimates whether the ball is being held.
+        </p>
+      </div>
+      <div class="privacy">Runs locally in your browser</div>
+    </header>
+
+    <section class="panel">
+      <div class="toolbar">
+        <button id="startButton" class="primary">Start camera</button>
+        <button id="stopButton" class="secondary" disabled>Stop camera</button>
+        <button id="recordButton" class="record" disabled>Start recording</button>
+        <a id="downloadLink" class="download-link" download="body-ball-recording.webm">
+          Download recording
+        </a>
+
+        <div class="status">
+          <span id="statusDot" class="dot"></span>
+          <span id="statusText">Camera is off</span>
+        </div>
+      </div>
+
+      <div class="stage">
+        <video id="video" autoplay muted playsinline></video>
+        <canvas id="outputCanvas"></canvas>
+        <div id="emptyState" class="empty-state">
+          <div>
+            <strong>Click "Start camera"</strong>
+            Your browser will ask for camera permission.
+          </div>
+        </div>
+      </div>
+
+      <div class="legend">
+        <div class="legend-item"><span class="swatch" style="background:#ffd478"></span>Head</div>
+        <div class="legend-item"><span class="swatch" style="background:#68d58a"></span>Torso</div>
+        <div class="legend-item"><span class="swatch" style="background:#ff9958"></span>Left arm</div>
+        <div class="legend-item"><span class="swatch" style="background:#d66cff"></span>Right arm</div>
+        <div class="legend-item"><span class="swatch" style="background:#5edcff"></span>Left leg</div>
+        <div class="legend-item"><span class="swatch" style="background:#ff6eac"></span>Right leg</div>
+        <div class="legend-item"><span class="swatch" style="background:#e7d9c3"></span>Palm</div>
+        <div class="legend-item"><span class="swatch" style="background:#ffcf5c"></span>Thumb</div>
+        <div class="legend-item"><span class="swatch" style="background:#5ee6c8"></span>Index</div>
+        <div class="legend-item"><span class="swatch" style="background:#8ea8ff"></span>Middle</div>
+        <div class="legend-item"><span class="swatch" style="background:#e28cff"></span>Ring</div>
+        <div class="legend-item"><span class="swatch" style="background:#ff8fae"></span>Pinky</div>
+        <div class="legend-item"><span class="swatch" style="background:#65ed93"></span>Held ball</div>
+      </div>
+    </section>
+
+    <div id="errorBox" class="error-box"></div>
+
+    <section class="instructions">
+      <div class="instruction">
+        <b>1. Allow camera access</b>
+        Camera access occurs only after the Start camera button is clicked.
+      </div>
+      <div class="instruction">
+        <b>2. Show your body and hands</b>
+        Stand several feet back and keep your hands unobstructed so all 21 joints per
+        hand can be tracked.
+      </div>
+      <div class="instruction">
+        <b>3. Use a sports ball</b>
+        The included object model recognizes the COCO "sports ball" category and
+        highlights it in orange, turning green when a hand is holding it.
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      FilesetResolver,
+      PoseLandmarker,
+      HandLandmarker,
+      ObjectDetector
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32";
+
+    const VERSION = "0.10.32";
+    const WASM_ROOT =
+      `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}/wasm`;
+    const POSE_MODEL =
+      "https://storage.googleapis.com/mediapipe-models/pose_landmarker/" +
+      "pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+    const HAND_MODEL =
+      "https://storage.googleapis.com/mediapipe-models/hand_landmarker/" +
+      "hand_landmarker/float16/1/hand_landmarker.task";
+    const OBJECT_MODEL =
+      "https://storage.googleapis.com/mediapipe-tasks/object_detector/" +
+      "efficientdet_lite0_uint8.tflite";
+
+    const video = document.getElementById("video");
+    const outputCanvas = document.getElementById("outputCanvas");
+    const outputCtx = outputCanvas.getContext("2d", { alpha: false });
+
+    const startButton = document.getElementById("startButton");
+    const stopButton = document.getElementById("stopButton");
+    const recordButton = document.getElementById("recordButton");
+    const downloadLink = document.getElementById("downloadLink");
+    const statusText = document.getElementById("statusText");
+    const statusDot = document.getElementById("statusDot");
+    const emptyState = document.getElementById("emptyState");
+    const errorBox = document.getElementById("errorBox");
+
+    const maskCanvas = document.createElement("canvas");
+    const maskCtx = maskCanvas.getContext("2d");
+    const overlayCanvas = document.createElement("canvas");
+    const overlayCtx = overlayCanvas.getContext("2d");
+    const diagramCanvas = document.createElement("canvas");
+    const diagramCtx = diagramCanvas.getContext("2d");
+
+    let poseLandmarker = null;
+    let handLandmarker = null;
+    let objectDetector = null;
+    let stream = null;
+    let running = false;
+    let animationId = null;
+    let lastVideoTime = -1;
+    let lastObjectRun = 0;
+    let latestBall = null;
+
+    let mediaRecorder = null;
+    let recordingChunks = [];
+    let recording = false;
+
+    const BODY = {
+      nose: 0,
+      leftShoulder: 11,
+      rightShoulder: 12,
+      leftElbow: 13,
+      rightElbow: 14,
+      leftWrist: 15,
+      rightWrist: 16,
+      leftHip: 23,
+      rightHip: 24,
+      leftKnee: 25,
+      rightKnee: 26,
+      leftAnkle: 27,
+      rightAnkle: 28
+    };
+
+    // MediaPipe hand landmark chains, each starting from the wrist (0)
+    // through the finger's MCP, PIP, DIP, and TIP joints.
+    const HAND_CHAINS = {
+      thumb: [0, 1, 2, 3, 4],
+      index: [0, 5, 6, 7, 8],
+      middle: [0, 9, 10, 11, 12],
+      ring: [0, 13, 14, 15, 16],
+      pinky: [0, 17, 18, 19, 20]
+    };
+    const HAND_PALM = [0, 1, 5, 9, 13, 17];
+    const HAND_PALM_JOINTS = [0, 5, 9, 13, 17];
+
+    const COLORS = {
+      silhouette: "#5f6875",
+      head: "#ffd478",
+      torso: "#68d58a",
+      leftArm: "#ff9958",
+      rightArm: "#d66cff",
+      leftLeg: "#5edcff",
+      rightLeg: "#ff6eac",
+      skeleton: "#ffffff",
+      ball: "#ffad35",
+      held: "#65ed93",
+      palm: "#e7d9c3"
+    };
+
+    const FINGER_COLORS = {
+      thumb: "#ffcf5c",
+      index: "#5ee6c8",
+      middle: "#8ea8ff",
+      ring: "#e28cff",
+      pinky: "#ff8fae"
+    };
+
+    function setStatus(message, kind = "") {
+      statusText.textContent = message;
+      statusDot.className = `dot ${kind}`.trim();
+    }
+
+    function showError(error) {
+      const message = error instanceof Error ? error.message : String(error);
+      errorBox.textContent = message;
+      errorBox.style.display = "block";
+      setStatus("Something went wrong", "error");
+      console.error(error);
+    }
+
+    function clearError() {
+      errorBox.style.display = "none";
+      errorBox.textContent = "";
+    }
+
+    async function createModels() {
+      if (poseLandmarker && handLandmarker && objectDetector) return;
+
+      setStatus("Loading body, hand, and ball models…", "busy");
+
+      const vision = await FilesetResolver.forVisionTasks(WASM_ROOT);
+
+      const createPose = async (delegate) =>
+        PoseLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: POSE_MODEL,
+            delegate
+          },
+          runningMode: "VIDEO",
+          numPoses: 1,
+          minPoseDetectionConfidence: 0.45,
+          minPosePresenceConfidence: 0.45,
+          minTrackingConfidence: 0.45,
+          outputSegmentationMasks: true
+        });
+
+      const createHands = async (delegate) =>
+        HandLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: HAND_MODEL,
+            delegate
+          },
+          runningMode: "VIDEO",
+          numHands: 2,
+          minHandDetectionConfidence: 0.5,
+          minHandPresenceConfidence: 0.5,
+          minTrackingConfidence: 0.5
+        });
+
+      const createDetector = async (delegate) =>
+        ObjectDetector.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: OBJECT_MODEL,
+            delegate
+          },
+          runningMode: "VIDEO",
+          scoreThreshold: 0.28,
+          maxResults: 8,
+          categoryAllowlist: ["sports ball"]
+        });
+
+      try {
+        [poseLandmarker, handLandmarker, objectDetector] = await Promise.all([
+          createPose("GPU"),
+          createHands("GPU"),
+          createDetector("GPU")
+        ]);
+      } catch (gpuError) {
+        console.warn("GPU initialization failed; using CPU.", gpuError);
+        poseLandmarker?.close();
+        handLandmarker?.close();
+        objectDetector?.close();
+        poseLandmarker = await createPose("CPU");
+        handLandmarker = await createHands("CPU");
+        objectDetector = await createDetector("CPU");
+      }
+    }
+
+    async function startCamera() {
+      clearError();
+      startButton.disabled = true;
+      downloadLink.style.display = "none";
+
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error(
+            "This browser does not provide camera access. Open the site in a recent " +
+            "version of Chrome, Safari, or Edge."
+          );
+        }
+
+        await createModels();
+        setStatus("Requesting camera permission…", "busy");
+
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: "user",
+            width: { ideal: 960 },
+            height: { ideal: 540 }
+          },
+          audio: false
+        });
+
+        video.srcObject = stream;
+        await video.play();
+
+        const width = video.videoWidth || 960;
+        const height = video.videoHeight || 540;
+        configureCanvases(width, height);
+
+        running = true;
+        lastVideoTime = -1;
+        emptyState.style.display = "none";
+        stopButton.disabled = false;
+        recordButton.disabled = false;
+        setStatus("Camera is running", "ready");
+
+        renderLoop();
+      } catch (error) {
+        startButton.disabled = false;
+        stopButton.disabled = true;
+        recordButton.disabled = true;
+
+        if (error?.name === "NotAllowedError") {
+          showError(
+            "Camera permission was denied.\n\n" +
+            "In Chrome: click the camera icon beside the address bar, allow the camera, " +
+            "then reload the page."
+          );
+        } else {
+          showError(error);
+        }
+      }
+    }
+
+    function configureCanvases(width, height) {
+      const gap = 6;
+      outputCanvas.width = width * 2 + gap;
+      outputCanvas.height = height;
+
+      for (const canvas of [maskCanvas, overlayCanvas, diagramCanvas]) {
+        canvas.width = width;
+        canvas.height = height;
+      }
+    }
+
+    function stopCamera() {
+      running = false;
+      if (animationId) cancelAnimationFrame(animationId);
+      animationId = null;
+
+      if (recording) stopRecording();
+
+      stream?.getTracks().forEach((track) => track.stop());
+      stream = null;
+      video.srcObject = null;
+
+      outputCtx.clearRect(0, 0, outputCanvas.width, outputCanvas.height);
+      emptyState.style.display = "grid";
+
+      startButton.disabled = false;
+      stopButton.disabled = true;
+      recordButton.disabled = true;
+      setStatus("Camera is off");
+    }
+
+    async function renderLoop() {
+      if (!running) return;
+
+      if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+        lastVideoTime = video.currentTime;
+
+        try {
+          const now = performance.now();
+          const poseResult = poseLandmarker.detectForVideo(video, now);
+          const handResult = handLandmarker.detectForVideo(video, now);
+
+          if (now - lastObjectRun > 150) {
+            const objectResult = objectDetector.detectForVideo(video, now);
+            latestBall = selectBall(objectResult);
+            lastObjectRun = now;
+          }
+
+          drawFrame(poseResult, handResult, latestBall);
+          poseResult.segmentationMasks?.forEach((mask) => mask.close());
+        } catch (error) {
+          showError(error);
+          stopCamera();
+          return;
+        }
+      }
+
+      animationId = requestAnimationFrame(renderLoop);
+    }
+
+    function selectBall(result) {
+      const balls = [];
+
+      for (const detection of result?.detections ?? []) {
+        const category = detection.categories?.[0];
+        const name = (category?.categoryName || category?.displayName || "").toLowerCase();
+
+        if (name !== "sports ball") continue;
+
+        const box = detection.boundingBox;
+        balls.push({
+          x: box.originX,
+          y: box.originY,
+          width: box.width,
+          height: box.height,
+          score: category.score
+        });
+      }
+
+      balls.sort((a, b) => b.score - a.score);
+      return balls[0] ?? null;
+    }
+
+    function drawFrame(poseResult, handResult, ball) {
+      const width = video.videoWidth;
+      const height = video.videoHeight;
+      const gap = 6;
+
+      outputCtx.fillStyle = "#03070c";
+      outputCtx.fillRect(0, 0, outputCanvas.width, outputCanvas.height);
+
+      outputCtx.drawImage(video, 0, 0, width, height);
+
+      const landmarks = poseResult.landmarks?.[0] ?? null;
+      const segmentationMask = poseResult.segmentationMasks?.[0] ?? null;
+
+      if (segmentationMask) {
+        updateMaskCanvas(segmentationMask, width, height);
+        drawCameraMask(width, height);
+      } else {
+        maskCtx.clearRect(0, 0, width, height);
+      }
+
+      diagramCtx.fillStyle = "#07101a";
+      diagramCtx.fillRect(0, 0, width, height);
+
+      if (segmentationMask) {
+        diagramCtx.save();
+        diagramCtx.globalAlpha = 0.92;
+        diagramCtx.fillStyle = COLORS.silhouette;
+        diagramCtx.fillRect(0, 0, width, height);
+        diagramCtx.globalCompositeOperation = "destination-in";
+        diagramCtx.drawImage(maskCanvas, 0, 0, width, height);
+        diagramCtx.restore();
+      }
+
+      if (landmarks) drawSegmentedBody(landmarks, Boolean(segmentationMask));
+      drawHands(handResult, width, height);
+
+      const hold = evaluateHold(landmarks, handResult, ball, width, height);
+      if (ball) {
+        drawBall(outputCtx, ball, hold.held, 0);
+        drawBall(diagramCtx, ball, hold.held, 0);
+
+        if (hold.held && hold.point) {
+          diagramCtx.strokeStyle = COLORS.held;
+          diagramCtx.lineWidth = Math.max(3, width / 250);
+          diagramCtx.beginPath();
+          diagramCtx.moveTo(
+            ball.x + ball.width / 2,
+            ball.y + ball.height / 2
+          );
+          diagramCtx.lineTo(hold.point.x, hold.point.y);
+          diagramCtx.stroke();
+        }
+      }
+
+      drawPanelTitle(outputCtx, "CAMERA + PERSON MASK", 18, 30);
+      drawPanelTitle(diagramCtx, "SEGMENTED BODY + HAND DIAGRAM", 18, 30);
+
+      outputCtx.fillStyle = "rgba(255,255,255,.88)";
+      outputCtx.fillRect(width, 0, gap, height);
+      outputCtx.drawImage(diagramCanvas, width + gap, 0);
+
+      const status = ball ? (hold.held ? "BALL HELD" : "BALL DETECTED") : "NO SPORTS BALL";
+      drawBadge(outputCtx, status, 18, height - 22, hold.held ? COLORS.held : COLORS.ball);
+
+      const handCount = handResult?.landmarks?.length ?? 0;
+      drawBadge(
+        outputCtx,
+        landmarks ? "PERSON DETECTED" : "NO PERSON",
+        width + gap + 18,
+        height - 22,
+        landmarks ? COLORS.held : "#ff7783"
+      );
+      drawBadge(
+        outputCtx,
+        handCount ? `HANDS TRACKED: ${handCount}` : "NO HANDS",
+        width + gap + 18,
+        height - 54,
+        handCount ? COLORS.held : "#ff7783"
+      );
+    }
+
+    function updateMaskCanvas(mask, width, height) {
+      const maskWidth = mask.width;
+      const maskHeight = mask.height;
+      const values = mask.getAsFloat32Array();
+      const image = maskCtx.createImageData(maskWidth, maskHeight);
+
+      for (let i = 0, pixel = 0; i < values.length; i++, pixel += 4) {
+        const alpha = values[i] >= 0.32 ? Math.min(255, values[i] * 310) : 0;
+        image.data[pixel] = 255;
+        image.data[pixel + 1] = 255;
+        image.data[pixel + 2] = 255;
+        image.data[pixel + 3] = alpha;
+      }
+
+      const temporary = document.createElement("canvas");
+      temporary.width = maskWidth;
+      temporary.height = maskHeight;
+      temporary.getContext("2d").putImageData(image, 0, 0);
+
+      maskCtx.clearRect(0, 0, width, height);
+      maskCtx.drawImage(temporary, 0, 0, width, height);
+    }
+
+    function drawCameraMask(width, height) {
+      overlayCtx.clearRect(0, 0, width, height);
+      overlayCtx.fillStyle = "#48dc92";
+      overlayCtx.fillRect(0, 0, width, height);
+      overlayCtx.globalCompositeOperation = "destination-in";
+      overlayCtx.drawImage(maskCanvas, 0, 0, width, height);
+      overlayCtx.globalCompositeOperation = "source-over";
+
+      outputCtx.save();
+      outputCtx.globalAlpha = 0.35;
+      outputCtx.drawImage(overlayCanvas, 0, 0);
+      outputCtx.restore();
+    }
+
+    function landmarkPoint(landmarks, index) {
+      const landmark = landmarks[index];
+      if (!landmark || (landmark.visibility ?? 1) < 0.28) return null;
+
+      return {
+        x: landmark.x * video.videoWidth,
+        y: landmark.y * video.videoHeight
+      };
+    }
+
+    function handLandmarkPoint(landmarks, index, width, height) {
+      const landmark = landmarks[index];
+      if (!landmark) return null;
+      return { x: landmark.x * width, y: landmark.y * height };
+    }
+
+    function drawSegmentedBody(landmarks, clipToMask) {
+      const width = video.videoWidth;
+      const height = video.videoHeight;
+
+      const p = {};
+      for (const [name, index] of Object.entries(BODY)) {
+        p[name] = landmarkPoint(landmarks, index);
+      }
+
+      const shoulderWidth =
+        p.leftShoulder && p.rightShoulder
+          ? pointDistance(p.leftShoulder, p.rightShoulder)
+          : width * 0.13;
+
+      const regionCanvas = document.createElement("canvas");
+      regionCanvas.width = width;
+      regionCanvas.height = height;
+      const regionCtx = regionCanvas.getContext("2d");
+
+      if (p.nose) {
+        regionCtx.fillStyle = COLORS.head;
+        regionCtx.beginPath();
+        regionCtx.ellipse(
+          p.nose.x,
+          p.nose.y - shoulderWidth * 0.03,
+          shoulderWidth * 0.27,
+          shoulderWidth * 0.35,
+          0,
+          0,
+          Math.PI * 2
+        );
+        regionCtx.fill();
+      }
+
+      if (p.leftShoulder && p.rightShoulder && p.leftHip && p.rightHip) {
+        regionCtx.fillStyle = COLORS.torso;
+        regionCtx.beginPath();
+        regionCtx.moveTo(p.leftShoulder.x, p.leftShoulder.y);
+        regionCtx.lineTo(p.rightShoulder.x, p.rightShoulder.y);
+        regionCtx.lineTo(p.rightHip.x, p.rightHip.y);
+        regionCtx.lineTo(p.leftHip.x, p.leftHip.y);
+        regionCtx.closePath();
+        regionCtx.fill();
+      }
+
+      drawLimb(regionCtx, p.leftShoulder, p.leftElbow, COLORS.leftArm, shoulderWidth * .25);
+      drawLimb(regionCtx, p.leftElbow, p.leftWrist, COLORS.leftArm, shoulderWidth * .22);
+      drawLimb(regionCtx, p.rightShoulder, p.rightElbow, COLORS.rightArm, shoulderWidth * .25);
+      drawLimb(regionCtx, p.rightElbow, p.rightWrist, COLORS.rightArm, shoulderWidth * .22);
+      drawLimb(regionCtx, p.leftHip, p.leftKnee, COLORS.leftLeg, shoulderWidth * .31);
+      drawLimb(regionCtx, p.leftKnee, p.leftAnkle, COLORS.leftLeg, shoulderWidth * .27);
+      drawLimb(regionCtx, p.rightHip, p.rightKnee, COLORS.rightLeg, shoulderWidth * .31);
+      drawLimb(regionCtx, p.rightKnee, p.rightAnkle, COLORS.rightLeg, shoulderWidth * .27);
+
+      if (clipToMask) {
+        regionCtx.globalCompositeOperation = "destination-in";
+        regionCtx.drawImage(maskCanvas, 0, 0, width, height);
+        regionCtx.globalCompositeOperation = "source-over";
+      }
+
+      diagramCtx.drawImage(regionCanvas, 0, 0);
+
+      const connections = [
+        ["leftShoulder", "rightShoulder"],
+        ["leftShoulder", "leftElbow"],
+        ["leftElbow", "leftWrist"],
+        ["rightShoulder", "rightElbow"],
+        ["rightElbow", "rightWrist"],
+        ["leftShoulder", "leftHip"],
+        ["rightShoulder", "rightHip"],
+        ["leftHip", "rightHip"],
+        ["leftHip", "leftKnee"],
+        ["leftKnee", "leftAnkle"],
+        ["rightHip", "rightKnee"],
+        ["rightKnee", "rightAnkle"]
+      ];
+
+      diagramCtx.strokeStyle = COLORS.skeleton;
+      diagramCtx.lineWidth = Math.max(2, width / 340);
+      diagramCtx.lineCap = "round";
+
+      for (const [a, b] of connections) {
+        if (!p[a] || !p[b]) continue;
+        diagramCtx.beginPath();
+        diagramCtx.moveTo(p[a].x, p[a].y);
+        diagramCtx.lineTo(p[b].x, p[b].y);
+        diagramCtx.stroke();
+      }
+
+      diagramCtx.fillStyle = COLORS.skeleton;
+      for (const point of Object.values(p)) {
+        if (!point) continue;
+        diagramCtx.beginPath();
+        diagramCtx.arc(point.x, point.y, Math.max(3, width / 210), 0, Math.PI * 2);
+        diagramCtx.fill();
+      }
+
+      labelRegion("HEAD", p.nose);
+      labelRegion(
+        "TORSO",
+        averagePoints([p.leftShoulder, p.rightShoulder, p.leftHip, p.rightHip])
+      );
+      labelRegion("L ARM", averagePoints([p.leftShoulder, p.leftElbow, p.leftWrist]));
+      labelRegion("R ARM", averagePoints([p.rightShoulder, p.rightElbow, p.rightWrist]));
+      labelRegion("L LEG", averagePoints([p.leftHip, p.leftKnee, p.leftAnkle]));
+      labelRegion("R LEG", averagePoints([p.rightHip, p.rightKnee, p.rightAnkle]));
+    }
+
+    // Draws every finger (thumb, index, middle, ring, pinky) as a filled,
+    // color-coded chain of joints from the wrist out to the fingertip, plus
+    // a palm fill, for each hand MediaPipe detects (up to two).
+    function drawHands(handResult, width, height) {
+      if (!handResult?.landmarks?.length) return;
+
+      handResult.landmarks.forEach((landmarks, handIndex) => {
+        const points = landmarks.map((_, i) => handLandmarkPoint(landmarks, i, width, height));
+        if (!points[0]) return;
+
+        diagramCtx.fillStyle = COLORS.palm;
+        diagramCtx.beginPath();
+        HAND_PALM.forEach((idx, i) => {
+          const point = points[idx];
+          if (!point) return;
+          if (i === 0) diagramCtx.moveTo(point.x, point.y);
+          else diagramCtx.lineTo(point.x, point.y);
+        });
+        diagramCtx.closePath();
+        diagramCtx.fill();
+
+        for (const [finger, chain] of Object.entries(HAND_CHAINS)) {
+          const color = FINGER_COLORS[finger];
+
+          for (let i = 0; i < chain.length - 1; i++) {
+            const a = points[chain[i]];
+            const b = points[chain[i + 1]];
+            if (!a || !b) continue;
+            const taper = 1 - i * 0.15;
+            drawLimb(diagramCtx, a, b, color, Math.max(4, (width / 165) * taper));
+          }
+
+          diagramCtx.fillStyle = "#ffffff";
+          for (let i = 1; i < chain.length; i++) {
+            const joint = points[chain[i]];
+            if (!joint) continue;
+            const radius = i === chain.length - 1 ? width / 260 : width / 320;
+            diagramCtx.beginPath();
+            diagramCtx.arc(joint.x, joint.y, Math.max(2.5, radius), 0, Math.PI * 2);
+            diagramCtx.fill();
+          }
+        }
+
+        const category = handResult.handednesses?.[handIndex]?.[0]?.categoryName;
+        labelRegion(category === "Left" ? "L HAND" : "R HAND", points[0]);
+      });
+    }
+
+    function drawLimb(ctx, start, end, color, width) {
+      if (!start || !end) return;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(12, width);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(start.x, start.y);
+      ctx.lineTo(end.x, end.y);
+      ctx.stroke();
+    }
+
+    // Returns the palm-center point of each detected hand (average of the
+    // wrist and the four MCP knuckles), which tracks actual hand position
+    // far more precisely than the single pose "wrist" landmark.
+    function handPalmCenters(handResult, width, height) {
+      if (!handResult?.landmarks?.length) return [];
+
+      return handResult.landmarks
+        .map((landmarks) => {
+          const joints = HAND_PALM_JOINTS
+            .map((i) => handLandmarkPoint(landmarks, i, width, height))
+            .filter(Boolean);
+          if (!joints.length) return null;
+          return {
+            x: joints.reduce((sum, p) => sum + p.x, 0) / joints.length,
+            y: joints.reduce((sum, p) => sum + p.y, 0) / joints.length
+          };
+        })
+        .filter(Boolean);
+    }
+
+    function evaluateHold(landmarks, handResult, ball, width, height) {
+      if (!ball) return { held: false, point: null };
+
+      const leftShoulder = landmarks ? landmarkPoint(landmarks, BODY.leftShoulder) : null;
+      const rightShoulder = landmarks ? landmarkPoint(landmarks, BODY.rightShoulder) : null;
+      const shoulderWidth =
+        leftShoulder && rightShoulder
+          ? pointDistance(leftShoulder, rightShoulder)
+          : width * .13;
+
+      // Prefer precise hand-palm centers; fall back to the pose wrist points
+      // only when no hand landmarks are available (e.g. hand out of frame).
+      let candidates = handPalmCenters(handResult, width, height);
+      if (!candidates.length && landmarks) {
+        const leftWrist = landmarkPoint(landmarks, BODY.leftWrist);
+        const rightWrist = landmarkPoint(landmarks, BODY.rightWrist);
+        candidates = [leftWrist, rightWrist].filter(Boolean);
+      }
+
+      const ballCenter = {
+        x: ball.x + ball.width / 2,
+        y: ball.y + ball.height / 2
+      };
+      const ballRadius = Math.max(ball.width, ball.height) / 2;
+      const threshold = Math.max(38, ballRadius * 1.15 + shoulderWidth * .17);
+
+      let nearest = null;
+      let nearestDistance = Infinity;
+
+      for (const point of candidates) {
+        const distance = pointDistance(point, ballCenter);
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          nearest = point;
+        }
+      }
+
+      return {
+        held: nearestDistance <= threshold,
+        point: nearest
+      };
+    }
+
+    function drawBall(ctx, ball, held, offsetX) {
+      const color = held ? COLORS.held : COLORS.ball;
+      const centerX = offsetX + ball.x + ball.width / 2;
+      const centerY = ball.y + ball.height / 2;
+
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color + "44";
+      ctx.lineWidth = Math.max(3, video.videoWidth / 220);
+      ctx.beginPath();
+      ctx.ellipse(
+        centerX,
+        centerY,
+        Math.max(8, ball.width / 2),
+        Math.max(8, ball.height / 2),
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+      ctx.stroke();
+
+      drawBadge(
+        ctx,
+        held ? "HELD" : `BALL ${Math.round(ball.score * 100)}%`,
+        centerX - ball.width / 2,
+        Math.max(28, centerY - ball.height / 2 - 10),
+        color
+      );
+      ctx.restore();
+    }
+
+    function drawPanelTitle(ctx, text, x, y) {
+      ctx.save();
+      ctx.font = `700 ${Math.max(13, video.videoWidth / 43)}px system-ui`;
+      const metrics = ctx.measureText(text);
+      ctx.fillStyle = "rgba(3,8,14,.78)";
+      ctx.fillRect(x - 7, y - 21, metrics.width + 14, 29);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(text, x, y);
+      ctx.restore();
+    }
+
+    function drawBadge(ctx, text, x, y, color) {
+      ctx.save();
+      ctx.font = `800 ${Math.max(12, video.videoWidth / 48)}px system-ui`;
+      const metrics = ctx.measureText(text);
+      const badgeHeight = Math.max(25, video.videoWidth / 26);
+      const safeX = Math.max(8, Math.min(x, ctx.canvas.width - metrics.width - 25));
+      const baseline = Math.max(badgeHeight, Math.min(y, ctx.canvas.height - 8));
+
+      ctx.fillStyle = "rgba(2,7,12,.84)";
+      roundRect(ctx, safeX, baseline - badgeHeight + 3, metrics.width + 18, badgeHeight, 8);
+      ctx.fill();
+
+      ctx.fillStyle = color;
+      ctx.fillText(text, safeX + 9, baseline - 5);
+      ctx.restore();
+    }
+
+    function labelRegion(text, point) {
+      if (!point) return;
+      drawBadge(diagramCtx, text, point.x + 7, point.y, "#ffffff");
+    }
+
+    function averagePoints(points) {
+      const usable = points.filter(Boolean);
+      if (!usable.length) return null;
+      return {
+        x: usable.reduce((sum, p) => sum + p.x, 0) / usable.length,
+        y: usable.reduce((sum, p) => sum + p.y, 0) / usable.length
+      };
+    }
+
+    function pointDistance(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    function roundRect(ctx, x, y, width, height, radius) {
+      const r = Math.min(radius, width / 2, height / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + width, y, x + width, y + height, r);
+      ctx.arcTo(x + width, y + height, x, y + height, r);
+      ctx.arcTo(x, y + height, x, y, r);
+      ctx.arcTo(x, y, x + width, y, r);
+      ctx.closePath();
+    }
+
+    function chooseRecordingMimeType() {
+      const candidates = [
+        "video/webm;codecs=vp9",
+        "video/webm;codecs=vp8",
+        "video/webm",
+        "video/mp4"
+      ];
+      return candidates.find((type) => MediaRecorder.isTypeSupported(type)) || "";
+    }
+
+    function startRecording() {
+      clearError();
+
+      if (!window.MediaRecorder) {
+        showError("This browser does not support in-browser recording.");
+        return;
+      }
+
+      recordingChunks = [];
+      const canvasStream = outputCanvas.captureStream(15);
+      const mimeType = chooseRecordingMimeType();
+
+      mediaRecorder = new MediaRecorder(
+        canvasStream,
+        mimeType ? { mimeType, videoBitsPerSecond: 5_000_000 } : undefined
+      );
+
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) recordingChunks.push(event.data);
+      };
+
+      mediaRecorder.onstop = () => {
+        const finalType = mediaRecorder.mimeType || mimeType || "video/webm";
+        const extension = finalType.includes("mp4") ? "mp4" : "webm";
+        const blob = new Blob(recordingChunks, { type: finalType });
+        const url = URL.createObjectURL(blob);
+
+        downloadLink.href = url;
+        downloadLink.download = `body-ball-recording.${extension}`;
+        downloadLink.textContent = `Download recording (.${extension})`;
+        downloadLink.style.display = "inline-flex";
+      };
+
+      mediaRecorder.start(250);
+      recording = true;
+      recordButton.textContent = "Stop recording";
+      setStatus("Recording processed video", "busy");
+    }
+
+    function stopRecording() {
+      if (!mediaRecorder || mediaRecorder.state === "inactive") return;
+      mediaRecorder.stop();
+      recording = false;
+      recordButton.textContent = "Start recording";
+      setStatus(running ? "Camera is running" : "Camera is off", running ? "ready" : "");
+    }
+
+    startButton.addEventListener("click", startCamera);
+    stopButton.addEventListener("click", stopCamera);
+    recordButton.addEventListener("click", () => {
+      if (recording) stopRecording();
+      else startRecording();
+    });
+
+    window.addEventListener("beforeunload", () => {
+      stream?.getTracks().forEach((track) => track.stop());
+      poseLandmarker?.close();
+      handLandmarker?.close();
+      objectDetector?.close();
+    });
+  </script>
+</body>
+</html>
